@@ -157,6 +157,9 @@
     .chip-loeschen-x { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; border-radius: 50%;
       background: var(--red); color: var(--white); display: flex; align-items: center; justify-content: center;
       font-size: 14px; line-height: 1; }
+    .chip-loeschen-stift { position: absolute; top: -8px; left: -8px; width: 20px; height: 20px; border-radius: 50%;
+      background: var(--ink); color: var(--white); display: flex; align-items: center; justify-content: center;
+      font-size: 11px; line-height: 1; }
     .popup-hg { position: fixed; inset: 0; z-index: 70; background: rgba(9, 21, 22, 0.45); display: flex; align-items: center; justify-content: center; padding: var(--space-l); }
     .popup { width: 100%; max-width: 340px; background: var(--bg-app); border-radius: 14px; border: 1px solid var(--ink); padding: var(--space-l); display: flex; flex-direction: column; gap: 14px; }
     .popup .display { font-size: 22px; }
@@ -955,6 +958,45 @@
         document.body.appendChild(hg);
       });
     }
+    // Schlankes Popup zum Umbenennen eines Tags (z. B. um einen Schreibfehler zu korrigieren).
+    function tagUmbenennenBestaetigen(tid) {
+      const alterName = tagName(tid);
+      if (!alterName) return Promise.resolve(null);
+      return new Promise((resolve) => {
+        const hg = el("div", "popup-hg");
+        const box = el("div", "popup");
+        box.appendChild(el("h3", "display", "Tag umbenennen"));
+        const eingabe = el("input");
+        eingabe.value = alterName;
+        eingabe.maxLength = 24;
+        eingabe.setAttribute("aria-label", "Name des Tags");
+        box.appendChild(eingabe);
+        const fehler = el("p", "fehler-text");
+        box.appendChild(fehler);
+        const reihe = el("div", "btn-reihe");
+        const abbrechen = el("button", "btn outline", "Abbrechen");
+        const okBtn = el("button", "btn", "Speichern");
+        reihe.append(abbrechen, okBtn);
+        box.appendChild(reihe);
+        hg.appendChild(box);
+        const schliessen = (ergebnis) => { hg.remove(); resolve(ergebnis); };
+        abbrechen.onclick = () => schliessen(null);
+        okBtn.onclick = () => {
+          const neuerName = eingabe.value.trim();
+          if (!neuerName) { fehler.textContent = "Bitte einen Namen eingeben."; return; }
+          schliessen(neuerName);
+        };
+        eingabe.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); okBtn.click(); } });
+        hg.addEventListener("click", (e) => { if (e.target === hg) schliessen(null); });
+        document.body.appendChild(hg);
+        setTimeout(() => { eingabe.focus(); eingabe.select(); }, 0);
+      });
+    }
+    function tagUmbenennenAusfuehren(tid, neuerName) {
+      daten.eigeneTags[tid].name = neuerName;
+      speichern("eigeneTags/" + tid, daten.eigeneTags[tid]);
+      toast("Tag umbenannt.");
+    }
     // Löscht einen eigenen Tag überall: aus der Liste, aus allen Teilen/Outfits und aus dem aktiven Filter.
     function tagLoeschenAusfuehren(tid) {
       delete daten.eigeneTags[tid];
@@ -973,25 +1015,34 @@
     // Macht einen Chip oder Tag-Pill per langem Drücken «scharf»: rosa Rand + ×-Knopf. Klick daneben
     // setzt zurück, Klick auf × fragt nach und löscht den Tag überall. Gibt die Entwaffnen-Funktion zurück.
     function tagLoeschbarMachen(element, tid, onGeloescht) {
-      let badge = null;
+      let badgeX = null, badgeStift = null;
       function aussenKlick(e) { if (!element.contains(e.target)) entwaffnen(); }
       function entwaffnen() {
         element.classList.remove("chip-loeschen");
-        if (badge) { badge.remove(); badge = null; }
+        if (badgeX) { badgeX.remove(); badgeX = null; }
+        if (badgeStift) { badgeStift.remove(); badgeStift = null; }
         document.removeEventListener("pointerdown", aussenKlick, true);
       }
       langDruck(element, () => {
-        if (badge) return;
+        if (badgeX) return;
         element.classList.add("chip-loeschen");
-        badge = el("span", "chip-loeschen-x", "×");
-        badge.onclick = async (e) => {
+        badgeStift = el("span", "chip-loeschen-stift", "✎");
+        badgeStift.onclick = async (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          const neuerName = await tagUmbenennenBestaetigen(tid);
+          entwaffnen();
+          if (neuerName) { tagUmbenennenAusfuehren(tid, neuerName); element.textContent = neuerName; }
+        };
+        badgeX = el("span", "chip-loeschen-x", "×");
+        badgeX.onclick = async (e) => {
           e.stopPropagation();
           e.preventDefault();
           const sicher = await tagLoeschenBestaetigen(tid);
           entwaffnen();
           if (sicher) { tagLoeschenAusfuehren(tid); onGeloescht(); }
         };
-        element.appendChild(badge);
+        element.append(badgeStift, badgeX);
         document.addEventListener("pointerdown", aussenKlick, true);
       });
       return entwaffnen;
@@ -1977,21 +2028,36 @@
       inhalt.appendChild(feld("Name", name));
 
       const kats = el("div", "kat-raster");
+      const wasIstEsGruppe = gruppe("Was ist es?", kats);
+      const temperaturGruppe = gruppe("Temperatur", auswahlChips(TEMPERATUR, neu.temperatur, true, (v) => { neu.temperatur = v; }));
+      // Eigene Tags: direkt nach «Was ist es?» (und umbenannt), sobald Accessoire gewählt ist – hilft
+      // beim Sortieren im grossen Accessoires-Feld (z. B. Gürtel, Tasche, Schmuck). Sonst wie gewohnt
+      // unten als allgemeine «Eigene Tags».
+      const tagsGruppe = gruppe("Eigene Tags", tagAuswahl(neu.tags, (v) => { neu.tags = v; }));
+      const tagsHinweis = el("div", "klein gedaempft", "Hilft beim Sortieren im grossen Accessoires-Feld.");
+      tagsGruppe.insertBefore(tagsHinweis, tagsGruppe.lastChild);
+      function tagsAktualisieren() {
+        const istAccessoire = neu.kategorie === "accessoire";
+        tagsGruppe.firstChild.textContent = istAccessoire ? "Art des Accessoires" : "Eigene Tags";
+        tagsHinweis.hidden = !istAccessoire;
+        (istAccessoire ? wasIstEsGruppe : temperaturGruppe).after(tagsGruppe);
+      }
       function katZeichnen() {
         kats.innerHTML = "";
         KATEGORIEN.forEach((k) => {
           const b = el("button", "kat" + (neu.kategorie === k.id ? " aktiv" : ""));
           b.type = "button";
           b.append(icon(k.icon, "ic-32"), el("span", "klein", k.name));
-          b.onclick = () => { neu.kategorie = k.id; katZeichnen(); };
+          b.onclick = () => { neu.kategorie = k.id; katZeichnen(); tagsAktualisieren(); };
           kats.appendChild(b);
         });
       }
       katZeichnen();
-      inhalt.appendChild(gruppe("Was ist es?", kats));
+      inhalt.appendChild(wasIstEsGruppe);
       inhalt.appendChild(gruppe("Wetter", auswahlChips(WETTER, neu.wetter, true, (v) => { neu.wetter = v; }), "Beides wählen, wenn es zu jedem Wetter passt."));
-      inhalt.appendChild(gruppe("Temperatur", auswahlChips(TEMPERATUR, neu.temperatur, true, (v) => { neu.temperatur = v; })));
-      inhalt.appendChild(gruppe("Eigene Tags", tagAuswahl(neu.tags, (v) => { neu.tags = v; })));
+      inhalt.appendChild(temperaturGruppe);
+      inhalt.appendChild(tagsGruppe);
+      tagsAktualisieren();
       const fehler = el("p", "fehler-text");
       inhalt.appendChild(fehler);
       const ok = el("button", "btn breit", alt ? "Speichern" : "In den Schrank legen");
