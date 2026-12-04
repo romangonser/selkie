@@ -917,7 +917,9 @@
     function filterAktiv() { return ui.filter.wetter.length + ui.filter.temperatur.length + (ui.filter.tags || []).length > 0; }
 
     // ---------- Eigene Tags (z. B. «Büro», «Party», «Ferien») ----------
-    function eigeneTags() { return liste(daten.eigeneTags).sort((a, b) => a.name.localeCompare(b.name, "de")); }
+    function eigeneTags(bereich) {
+      return liste(daten.eigeneTags).filter((t) => (t.bereich || null) === (bereich || null)).sort((a, b) => a.name.localeCompare(b.name, "de"));
+    }
     function tagName(tid) { return daten.eigeneTags && daten.eigeneTags[tid] ? daten.eigeneTags[tid].name : null; }
     // Wo ein Tag gerade verwendet wird (für den Löschen-Hinweis).
     function tagVerwendungText(tid) {
@@ -1060,13 +1062,15 @@
       (obj.tags || []).forEach((x) => { const n = tagName(x); if (n) box.appendChild(eigenerTagPill({ id: x, name: n })); });
       return box;
     }
-    // Auswahl eigener Tags mit tertiärem «+ Neuer Tag»-Knopf zum Erstellen
-    function tagAuswahl(gewaehlt, onChange) {
+    // Auswahl eigener Tags mit tertiärem «+ Neuer Tag»-Knopf zum Erstellen. «bereich» trennt den
+    // Tag-Pool (z. B. Accessoire-Art von den allgemeinen «Eigenen Tags»); «platzhalter» passt das
+    // Beispiel im Eingabefeld an.
+    function tagAuswahl(gewaehlt, onChange, bereich, platzhalter) {
       let wert = (gewaehlt || []).filter((x) => tagName(x));
       const box = el("div", "chips umbruch");
       function zeichnen(formOffen) {
         box.innerHTML = "";
-        eigeneTags().forEach((t) => {
+        eigeneTags(bereich).forEach((t) => {
           const an = wert.includes(t.id);
           const c = eigenerTagChip(t, an, () => {
             wert = an ? wert.filter((x) => x !== t.id) : wert.concat(t.id);
@@ -1089,7 +1093,7 @@
         }
         const form = el("div", "tag-form");
         const eingabe = el("input");
-        eingabe.placeholder = "z. B. Büro";
+        eingabe.placeholder = platzhalter || "z. B. Büro";
         eingabe.maxLength = 24;
         eingabe.setAttribute("aria-label", "Name des neuen Tags");
         const ok = el("button", "btn klein", "Hinzufügen");
@@ -1102,13 +1106,14 @@
         ok.onclick = () => {
           const name = eingabe.value.trim();
           if (!name) { eingabe.focus(); return; }
-          const vorhanden = eigeneTags().find((t) => t.name.toLowerCase() === name.toLowerCase());
+          const vorhanden = eigeneTags(bereich).find((t) => t.name.toLowerCase() === name.toLowerCase());
           let tid = vorhanden ? vorhanden.id : null;
           if (!tid) {
             tid = id();
             daten.eigeneTags = daten.eigeneTags || {};
-            daten.eigeneTags[tid] = { name };
-            speichern("eigeneTags/" + tid, { name });
+            const neuerTag = bereich ? { name, bereich } : { name };
+            daten.eigeneTags[tid] = neuerTag;
+            speichern("eigeneTags/" + tid, neuerTag);
           }
           if (!wert.includes(tid)) wert = wert.concat(tid);
           onChange(wert);
@@ -1825,7 +1830,7 @@
       let gewaehlt = ui.auswahl.acc.slice();
       // Eigene Tags, die bei mindestens einem Accessoire verwendet werden: helfen beim Sortieren
       // im grossen Raster (z. B. «Gürtel», «Tasche», «Schmuck» – frei erstellt beim Teil bearbeiten).
-      const accTags = eigeneTags().filter((tag) => acc.some((t) => (t.accTags || []).includes(tag.id)));
+      const accTags = eigeneTags("accessoire").filter((tag) => acc.some((t) => (t.accTags || []).includes(tag.id)));
       let accTyp = "alle";
       const raster = el("div", "mini-raster");
       function rasterZeichnen() {
@@ -2009,7 +2014,7 @@
       // Zusätzliches Feld nur für Accessoires: eigene Tags für die Art des Accessoires (z. B. Gürtel,
       // Tasche, Schmuck), getrennt von den allgemeinen «Eigenen Tags» unten. Hilft beim Sortieren im
       // grossen Accessoires-Feld. Erscheint direkt nach «Was ist es?», sobald Accessoire gewählt ist.
-      const accTagsGruppe = gruppe("Art des Accessoires", tagAuswahl(neu.accTags, (v) => { neu.accTags = v; }), "Hilft beim Sortieren im grossen Accessoires-Feld.");
+      const accTagsGruppe = gruppe("Art des Accessoires", tagAuswahl(neu.accTags, (v) => { neu.accTags = v; }, "accessoire", "z. B. Tasche"), "Hilft beim Sortieren im grossen Accessoires-Feld.");
       function accTagsAktualisieren() {
         accTagsGruppe.hidden = neu.kategorie !== "accessoire";
       }
