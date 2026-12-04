@@ -320,6 +320,9 @@
     .mini img { width: 78%; height: 78%; object-fit: contain; }
     .mini.aktiv { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
     .mini.aktiv::after { content: "✓"; position: absolute; top: 3px; right: 5px; font-size: 12px; font-weight: 600; }
+    .mini-tag { position: absolute; left: 4px; bottom: 4px; max-width: calc(100% - 8px); padding: 2px 6px; border-radius: 999px;
+      background: var(--bg-app); border: 1px solid var(--border-subtle); color: var(--ink); font-size: 9px; font-weight: 600;
+      letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .schritte { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
     pre.code { margin: 0; padding: 12px; background: var(--white); border: 1px solid var(--border-subtle); border-radius: var(--radius); font-size: 12px; white-space: pre-wrap; word-break: break-all; }
 
@@ -1806,6 +1809,8 @@
           const b = el("button", "mini" + (gewaehlt.includes(t.id) ? " aktiv" : ""));
           b.title = t.name;
           b.appendChild(teilBild(t));
+          const eigenerTag = (t.tags || []).map(tagName).find(Boolean);
+          if (eigenerTag) b.appendChild(el("span", "mini-tag", eigenerTag));
           b.onclick = () => {
             gewaehlt = gewaehlt.includes(t.id) ? gewaehlt.filter((x) => x !== t.id) : gewaehlt.concat(t.id);
             b.classList.toggle("aktiv");
