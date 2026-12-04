@@ -286,7 +286,7 @@
     .sheet-griff { width: 36px; height: 4px; border-radius: 2px; background: var(--linie); margin: 0 auto 12px; flex: none; }
     .sheet-kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex: none; }
     .sheet-kopf .display { font-size: 30px; }
-    .sheet-inhalt { display: flex; flex-direction: column; gap: 20px; flex: 1; min-height: 0; overflow-y: auto;
+    .sheet-inhalt { display: flex; flex-direction: column; gap: 20px; flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden;
       padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
     /* Eigener, fixer Fuss unterhalb von .sheet-inhalt (nicht Teil des scrollenden Bereichs) –
        z. B. der "Übernehmen"-Knopf, der beim Scrollen der Kacheln immer sichtbar bleiben soll. */
@@ -297,10 +297,9 @@
 
     /* ---------- Formulare ---------- */
     .feld { display: flex; flex-direction: column; gap: 6px; }
-    .feld input, .feld textarea, .feld select { width: 100%; padding: 13px 14px; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--white); font-size: 16px; }
-    .feld input[type="date"] { text-align: left; }
+    .feld input, .feld textarea, .feld select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 13px 14px; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--white); font-size: 16px; }
+    .feld input[type="date"] { text-align: left; min-width: 0; max-width: 100%; }
     .feld input[type="date"]::-webkit-datetime-edit { text-align: left; }
-    .feld input[type="date"]::-webkit-datetime-edit-fields-wrapper { display: flex; justify-content: flex-start; }
     .feld textarea { min-height: 76px; resize: vertical; }
     .feld input:focus, .feld textarea:focus { outline: 2px solid var(--ochre); outline-offset: 1px; }
     .fehler-text { color: var(--red); font-size: 13px; margin: 0; }
@@ -1796,17 +1795,47 @@
         return;
       }
       let gewaehlt = ui.auswahl.acc.slice();
+      // Eigene Tags, die bei mindestens einem Accessoire verwendet werden: helfen beim Sortieren
+      // im grossen Raster (z. B. «Gürtel», «Tasche», «Schmuck» – frei erstellt beim Teil bearbeiten).
+      const accTags = eigeneTags().filter((tag) => acc.some((t) => (t.tags || []).includes(tag.id)));
+      let accTyp = "alle";
       const raster = el("div", "mini-raster");
-      acc.forEach((t) => {
-        const b = el("button", "mini" + (gewaehlt.includes(t.id) ? " aktiv" : ""));
-        b.title = t.name;
-        b.appendChild(teilBild(t));
-        b.onclick = () => {
-          gewaehlt = gewaehlt.includes(t.id) ? gewaehlt.filter((x) => x !== t.id) : gewaehlt.concat(t.id);
-          b.classList.toggle("aktiv");
+      function rasterZeichnen() {
+        raster.innerHTML = "";
+        acc.filter((t) => accTyp === "alle" || (t.tags || []).includes(accTyp)).forEach((t) => {
+          const b = el("button", "mini" + (gewaehlt.includes(t.id) ? " aktiv" : ""));
+          b.title = t.name;
+          b.appendChild(teilBild(t));
+          b.onclick = () => {
+            gewaehlt = gewaehlt.includes(t.id) ? gewaehlt.filter((x) => x !== t.id) : gewaehlt.concat(t.id);
+            b.classList.toggle("aktiv");
+          };
+          raster.appendChild(b);
+        });
+      }
+      if (accTags.length) {
+        const chips = el("div", "chips");
+        const chipAlle = el("button", "chip ohne-icon aktiv", "Alle");
+        chips.appendChild(chipAlle);
+        chipAlle.onclick = () => {
+          accTyp = "alle";
+          chips.querySelectorAll(".chip").forEach((x) => x.classList.remove("aktiv"));
+          chipAlle.classList.add("aktiv");
+          rasterZeichnen();
         };
-        raster.appendChild(b);
-      });
+        accTags.forEach((tag) => {
+          const c = el("button", "chip ohne-icon", tag.name);
+          c.onclick = () => {
+            accTyp = tag.id;
+            chips.querySelectorAll(".chip").forEach((x) => x.classList.remove("aktiv"));
+            c.classList.add("aktiv");
+            rasterZeichnen();
+          };
+          chips.appendChild(c);
+        });
+        inhalt.appendChild(chips);
+      }
+      rasterZeichnen();
       inhalt.appendChild(raster);
       const ok = el("button", "btn breit", "Übernehmen");
       ok.onclick = () => { ui.auswahl.acc = gewaehlt; schliessen(); seiteZeichnen(); };
